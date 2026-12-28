@@ -65,9 +65,8 @@ def test_error_propagation():
     def failing_fn(step: int) -> int:
         raise ValueError(f"step {step} failed")
 
-    with DataPrefetcher(failing_fn, lookahead=1) as prefetcher:
-        with pytest.raises(ValueError, match="step 3 failed"):
-            prefetcher.get(3)
+    with DataPrefetcher(failing_fn, lookahead=1) as prefetcher, pytest.raises(ValueError, match="step 3 failed"):
+        prefetcher.get(3)
 
 
 def test_shutdown_does_not_hang():
@@ -95,14 +94,16 @@ def test_context_manager_cleans_up_on_exception():
     def identity(step: int) -> int:
         return step
 
-    prefetcher: DataPrefetcher[int] | None = None
-    with pytest.raises(RuntimeError, match="boom"):
-        with DataPrefetcher(identity, lookahead=1) as p:
-            prefetcher = p
-            p.get(0)
+    prefetcher = DataPrefetcher(identity, lookahead=1)
+
+    def fail_inside_context() -> None:
+        with prefetcher:
+            prefetcher.get(0)
             raise RuntimeError("boom")
 
-    assert prefetcher is not None
+    with pytest.raises(RuntimeError, match="boom"):
+        fail_inside_context()
+
     with pytest.raises(RuntimeError):
         prefetcher.prefetch(99)
 
